@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>音のデジタル化とPCM脱力DJブース 〜標本化・量子化・符号化のガビガビ変換ラボ〜</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=JetBrains+Mono:wght@600;800&family=M+PLUS+Rounded+1c:wght@500;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="./lego-base.css?v=pcm_3.2">
+    <link rel="stylesheet" href="./style.css?v=pcm_3.2">
+</head>
+<body class="iidx-arcade-body">
+    <!-- グローバルヘッダー -->
+    <header class="dj-header">
+        <div class="dj-brand">
+            <span class="dj-logo">🎧💿</span>
+            <div>
+                <div class="dj-sub">CH.3 PCM BEAT ARCADE // NEKO-IIDX 44.1kHz</div>
+                <h1 class="dj-title">音のデジタル化とPCM脱力DJブース</h1>
+            </div>
+        </div>
+        <div class="dj-header-actions">
+            <button type="button" class="btn-dj-tool btn-home-dj" onclick="restartBooth()">🏠 表紙</button>
+            <button type="button" class="btn-dj-tool btn-mock-top" onclick="openMockTestModal()">📝 共通テスト演習</button>
+            <button type="button" class="btn-dj-tool btn-hub-top" onclick="openHubModal()">🔥 特訓＆推し</button>
+            <button type="button" class="btn-dj-tool" id="btn-scratchpad" onclick="toggleScratchpad()">✏️ メモ</button>
+            <button type="button" class="btn-dj-tool" onclick="openProjectorModal()">📺 投影</button>
+            <button type="button" class="btn-dj-tool" onclick="toraModal.open()">📘 虎の巻</button>
+            <button type="button" id="btn-bgm" class="btn-dj-tool btn-sound is-off" onclick="toggleBgm()">🎵 BGM OFF</button>
+            <button type="button" id="btn-se" class="btn-dj-tool btn-sound is-on" onclick="toggleSe()">🔊 SE ON</button>
+        </div>
+    </header>
+
+    <!-- beatmania風 アーケードDJ筐体HUD（光るLED VUメーター＋判定バー） -->
+    <div class="iidx-hud-wrap" aria-label="DJアーケードステータスHUD">
+        <div class="iidx-hud-bar">
+            <div class="vu-meter-box" id="iidx-vu-meter" aria-hidden="true">
+                <span class="vu-label">VU</span>
+                <div class="vu-bars">
+                    <i class="vu-bar b1"></i><i class="vu-bar b2"></i><i class="vu-bar b3"></i>
+                    <i class="vu-bar b4"></i><i class="vu-bar b5"></i><i class="vu-bar b6"></i>
+                    <i class="vu-bar b7"></i><i class="vu-bar b8"></i><i class="vu-bar b9"></i>
+                    <i class="vu-bar b10"></i><i class="vu-bar b11"></i><i class="vu-bar b12"></i>
+                </div>
+            </div>
+            <div class="dj-hud-cell">
+                <span class="dj-hud-lbl">SAMPLING</span>
+                <strong class="dj-hud-val val-cyan" id="hud-hz">10 Hz</strong>
+            </div>
+            <div class="dj-hud-cell">
+                <span class="dj-hud-lbl">QUANTIZE</span>
+                <strong class="dj-hud-val val-pink" id="hud-bit">3 bit</strong>
+            </div>
+            <div class="dj-hud-cell">
+                <span class="dj-hud-lbl">DJ SCORE</span>
+                <strong class="dj-hud-val val-lime" id="hud-score">000000</strong>
+            </div>
+            <div class="dj-hud-cell">
+                <span class="dj-hud-lbl">COMBO</span>
+                <strong class="dj-hud-val val-gold" id="hud-combo">00 HITS</strong>
+            </div>
+            <button type="button" class="turntable-btn" id="btn-turntable" onclick="scratchTurntable()" title="クリックでDJスクラッチ！">
+                <span class="tt-disc">💿</span>
+                <span class="tt-txt">SCRATCH</span>
+            </button>
+        </div>
+        <div class="iidx-keys-strip" aria-hidden="true">
+            <div class="keys-group">
+                <span class="key-cap white"></span><span class="key-cap blue"></span>
+                <span class="key-cap white"></span><span class="key-cap blue"></span>
+                <span class="key-cap white"></span><span class="key-cap blue"></span>
+                <span class="key-cap white"></span>
+            </div>
+            <div class="judge-beam">
+                <span class="judge-beam-tag" id="hud-judge-line">JUST PCM!! // READY TO MIX</span>
+            </div>
+            <div class="keys-group">
+                <span class="key-cap white"></span><span class="key-cap blue"></span>
+                <span class="key-cap white"></span><span class="key-cap blue"></span>
+                <span class="key-cap white"></span><span class="key-cap blue"></span>
+                <span class="key-cap white"></span>
+            </div>
+        </div>
+    </div>
+
+    <!-- 音ゲー判定コールアウト（操作を邪魔しない pointer-events: none） -->
+    <div id="dj-callout" class="dj-callout" aria-live="polite">
+        <div class="dj-callout-main" id="dj-callout-main">JUST PCM!!</div>
+        <div class="dj-callout-sub" id="dj-callout-sub">COMBO +1</div>
+    </div>
+
+    <main class="dj-container">
+
+        <!-- ==============================================
+             画面1: タイトル画面（2カラム beatmania アーケードDJ筐体）
+             ============================================== -->
+        <section id="screen-title" class="screen active">
+            <div class="hero-panel iidx-title-cabinet">
+                <div class="iidx-title-left">
+                    <div class="iidx-monitor-frame">
+                        <div class="iidx-monitor-bar">
+                            <span class="mon-dot"></span>
+                            <span>DECK A // 44.1kHz · 16bit · STEREO</span>
+                            <span class="mon-bpm">BPM 128</span>
+                        </div>
+                        <div class="hero-visual">
+                            <img src="./dj_hero.jpg" alt="脱力虚無猫のPCM DJブース" class="hero-img">
+                            <span class="hero-acc-overlay" id="title-acc-badge" aria-hidden="true"></span>
+                            <span class="hero-pill" id="title-job-pill">💿 時給1,100円 深夜見習い // IIDX EDITION</span>
+                        </div>
+                    </div>
+                    <div class="lego-mutter-box">
+                        <span class="lego-mutter-tag">🎧 DJネコビッツ（バイト）のぼやき</span>
+                        <p class="lego-mutter-text">「時給1,100円で1秒間に44,100回も音の波を刻まされてるニャ…早く符号化して耳栓して寝たいニャ…」</p>
+                    </div>
+                </div>
+                <div class="hero-body iidx-title-right">
+                    <div class="iidx-kicker">PLAY STYLE: 7KEYS PCM MIX // FREE PLAY</div>
+                    <h2 class="hero-catch">
+                        滑らかなアナログの音が、どうやって<br>
+                        <span class="hl-pink">「0と1のガビガビ・ビット列」</span>に変わるのか！？
+                    </h2>
+                    <p class="hero-desc">
+                        <strong>①標本化 ➔ ②量子化 ➔ ③符号化</strong>の3ステップと、共テ最凶の罠<strong>「標本化定理」＆「CD容量計算」</strong>を、<strong>本物のガビガビ劣化音試聴</strong>つきで完全攻略せよニャ！
+                    </p>
+
+                    <div class="stage-roadmap">
+                        <span class="road-chip"><b>01</b> 標本化（横軸）</span>
+                        <span class="road-chip"><b>02</b> 量子化＆劣化音</span>
+                        <span class="road-chip"><b>03</b> 符号化＆復元</span>
+                        <span class="road-chip"><b>04</b> 標本化定理</span>
+                        <span class="road-chip"><b>05</b> データ量＆MP3</span>
+                    </div>
+
+                    <div class="hero-cta">
+                        <button type="button" class="btn-start-dj lego-pulse-guide" onclick="startBooth(1)">
+                            🎧 GAME START（DJブース Stage 1へ）
+                        </button>
+                    </div>
+                    <div class="iidx-quick-row">
+                        <button type="button" class="btn-mini-dj btn-mock-quick" onclick="openMockTestModal()">📝 共通テスト演習(ア〜ケ)</button>
+                        <button type="button" class="btn-mini-dj btn-redpen-quick" onclick="openRedPenModal()">🖍️ 赤ペン添削(ツッコミ)</button>
+                        <button type="button" class="btn-mini-dj btn-speed-quick" onclick="openSpeedModal()">⚡ 60秒スピード検定</button>
+                        <button type="button" class="btn-mini-dj" onclick="openWardrobeModal()">👗 着せ替え＆隠し実績</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==============================================
+             画面2: 5ステージ体験ラボ
+             ============================================== -->
+        <section id="screen-lab" class="screen">
+            <nav class="stage-tabs" aria-label="ステージ切替">
+                <button type="button" class="st-tab active" id="st-tab-1" onclick="switchStage(1)">
+                    <small>Stage 1</small><span>標本化</span>
+                </button>
+                <button type="button" class="st-tab" id="st-tab-2" onclick="switchStage(2)">
+                    <small>Stage 2</small><span>量子化＆音質</span>
+                </button>
+                <button type="button" class="st-tab" id="st-tab-3" onclick="switchStage(3)">
+                    <small>Stage 3</small><span>符号化＆パズル</span>
+                </button>
+                <button type="button" class="st-tab" id="st-tab-4" onclick="switchStage(4)">
+                    <small>Stage 4</small><span>標本化定理</span>
+                </button>
+                <button type="button" class="st-tab" id="st-tab-5" onclick="switchStage(5)">
+                    <small>Stage 5</small><span>データ量計算</span>
+                </button>
+            </nav>
+
+            <!-- STAGE 1: 標本化 -->
+            <div id="stage-1" class="stage-card active">
+                <div class="st-head">
+                    <span class="st-badge">STAGE 1 / 5：時間軸（横軸）を刻む</span>
+                    <h2>✂️ 標本化（サンプリング）＆ 標本化周期</h2>
+                    <div class="lego-mutter-box compact">
+                        <span class="lego-mutter-tag">🐱 横軸カッター担当猫</span>
+                        <p class="lego-mutter-text">「標本化は【横軸（時間）】を一定間隔でブツ切りにする作業ニャ。間隔が粗いと途中の山を取りこぼすニャ…」</p>
+                    </div>
+                </div>
+
+                <div class="lab-split">
+                    <div class="canvas-panel">
+                        <div class="panel-bar">
+                            <span id="st1-canvas-title">📈 アナログ波形 vs 標本点（0.0秒 〜 1.0秒）</span>
+                            <span class="status-pill" id="st1-warn-pill">🟢 きれいに取得中</span>
+                        </div>
+                        <!-- 案②：波形ソース切替（標準 / 振幅・周波数ミキサー / フリーハンド手描き） -->
+                        <div class="sub-mode-tabs" id="st1-wave-mode-tabs">
+                            <button type="button" class="sub-tab active" data-mode="preset" onclick="setWaveMode('preset')">🌊 共テ模試風・標準波</button>
+                            <button type="button" class="sub-tab" data-mode="mixer" onclick="setWaveMode('mixer')">🎛️ 振幅・周波数ミキサー</button>
+                            <button type="button" class="sub-tab" data-mode="draw" onclick="setWaveMode('draw')">✏️ 手描きアナログ波</button>
+                        </div>
+                        <canvas id="canvas-st1" width="640" height="260" class="wave-canvas"></canvas>
+                        <div class="draw-toolbar" id="st1-draw-toolbar" style="display:none;">
+                            <span>✏️ Canvas上をなぞって好きな波を描いてニャ！（Stage 2・3にも連動するニャ！）</span>
+                            <div class="draw-btns">
+                                <button type="button" class="mini-btn cyan" onclick="playCustomWaveSound()">🔊 描いた波を音で聴く</button>
+                                <button type="button" class="mini-btn" onclick="resetCustomWave()">🧹 リセット</button>
+                            </div>
+                        </div>
+                        <div class="mixer-toolbar" id="st1-mixer-toolbar" style="display:none;">
+                            <div class="mixer-row">
+                                <label>📢 振幅（音の大きさ）：<strong id="mx-amp-val" class="mono text-pink">70%</strong></label>
+                                <input type="range" id="mx-amp-slider" min="20" max="95" value="70" class="dj-slider" oninput="updateWaveMixer()">
+                            </div>
+                            <div class="mixer-row">
+                                <label>🎵 周波数（音の高さ）：<strong id="mx-freq-val" class="mono text-lime">2 Hz</strong></label>
+                                <input type="range" id="mx-freq-slider" min="1" max="6" step="1" value="2" class="dj-slider" oninput="updateWaveMixer()">
+                            </div>
+                            <button type="button" class="mini-btn cyan" onclick="playMixerSound()">🔊 今の振幅・高さの音を聴く！</button>
+                        </div>
+                        <div class="legend-row">
+                            <span><i class="dot pink"></i>元のアナログ波</span>
+                            <span><i class="dot lime"></i>標本点（取り出した電圧）</span>
+                            <span><i class="dot red"></i>取りこぼした山</span>
+                        </div>
+                    </div>
+
+                    <div class="ctrl-panel">
+                        <div class="ctrl-group">
+                            <label class="ctrl-label">🎛️ 標本化周波数（1秒間に刻む回数）</label>
+                            <div class="pill-btn-row" id="st1-freq-btns">
+                                <button type="button" class="opt-pill" data-freq="2" onclick="setSt1Freq(2)">2 Hz</button>
+                                <button type="button" class="opt-pill" data-freq="4" onclick="setSt1Freq(4)">4 Hz</button>
+                                <button type="button" class="opt-pill" data-freq="5" onclick="setSt1Freq(5)">5 Hz</button>
+                                <button type="button" class="opt-pill active" data-freq="10" onclick="setSt1Freq(10)">10 Hz</button>
+                                <button type="button" class="opt-pill" data-freq="20" onclick="setSt1Freq(20)">20 Hz</button>
+                            </div>
+                        </div>
+
+                        <div class="kpi-grid">
+                            <div class="kpi-box">
+                                <small>標本化周波数 f</small>
+                                <strong id="st1-kpi-freq" class="mono text-lime">10 Hz</strong>
+                            </div>
+                            <div class="kpi-box">
+                                <small>標本化周期 T = 1 ÷ f</small>
+                                <strong id="st1-kpi-period" class="mono text-cyan">0.10 秒</strong>
+                            </div>
+                            <div class="kpi-box">
+                                <small>1秒の標本点数</small>
+                                <strong id="st1-kpi-pts" class="mono text-pink">10 点</strong>
+                            </div>
+                        </div>
+
+                        <div class="trap-note" id="st1-trap-note">
+                            💡 <strong>共テ頻出の急所：</strong> 10 Hz ➔ 5 Hz に下げてみて！0.1秒地点の小山が完全にスルーされるニャ！
+                        </div>
+
+                        <button type="button" class="btn-next-stage" onclick="switchStage(2)">
+                            次は縦軸！量子化＆ガビガビ音質試聴へ（Stage 2） ▶
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- STAGE 2: 量子化＆ガビガビ実音試聴 -->
+            <div id="stage-2" class="stage-card">
+                <div class="st-head">
+                    <span class="st-badge">STAGE 2 / 5：電圧軸（縦軸）を目盛りに丸める</span>
+                    <h2>🪜 量子化（ビット数と段階数）＆ リアルガビガビ音試聴</h2>
+                    <div class="lego-mutter-box compact">
+                        <span class="lego-mutter-tag">🐱 縦軸まるめ担当猫</span>
+                        <p class="lego-mutter-text">「量子化は【縦軸（電圧）】を一番近い目盛りに強制四捨五入する作業ニャ…1bitにすると音が崩壊するから聴いてみるニャ…」</p>
+                    </div>
+                </div>
+
+                <div class="lab-split">
+                    <div class="canvas-panel">
+                        <div class="panel-bar">
+                            <span>📊 量子化グリッド ＆ 量子化誤差（赤いズレ線）</span>
+                            <span class="status-pill" id="st2-levels-pill">3 bit = 8段階 (0〜7)</span>
+                        </div>
+                        <canvas id="canvas-st2" width="640" height="270" class="wave-canvas"></canvas>
+                        <div class="legend-row">
+                            <span><i class="dot pink"></i>元の波</span>
+                            <span><i class="dot cyan"></i>量子化後の階段波</span>
+                            <span><i class="dot red"></i>量子化誤差（丸めズレ）</span>
+                        </div>
+                    </div>
+
+                    <div class="ctrl-panel">
+                        <div class="ctrl-group">
+                            <label class="ctrl-label">🎚️ 量子化ビット数 n（段階数 = 2のn乗）</label>
+                            <div class="pill-btn-row" id="st2-bit-btns">
+                                <button type="button" class="opt-pill" data-bit="1" onclick="setSt2Bits(1)">1 bit (2段階)</button>
+                                <button type="button" class="opt-pill" data-bit="2" onclick="setSt2Bits(2)">2 bit (4段階)</button>
+                                <button type="button" class="opt-pill active" data-bit="3" onclick="setSt2Bits(3)">3 bit (8段階)</button>
+                                <button type="button" class="opt-pill" data-bit="4" onclick="setSt2Bits(4)">4 bit (16段階)</button>
+                            </div>
+                        </div>
+
+                        <div class="kpi-grid kpi-grid-3">
+                            <div class="kpi-box">
+                                <small>表現できる段階数 (2<sup>Q</sup>)</small>
+                                <strong id="st2-kpi-levels" class="mono text-lime">2³ = 8 段階</strong>
+                            </div>
+                            <div class="kpi-box">
+                                <small>量子化誤差の大きさ</small>
+                                <strong id="st2-kpi-err" class="mono text-pink">中（階段が目立つ）</strong>
+                            </div>
+                            <div class="kpi-box">
+                                <small>データ量の変化（トレードオフ）</small>
+                                <strong id="st2-kpi-size" class="mono text-cyan">3倍（1bit比）</strong>
+                            </div>
+                        </div>
+                        <div class="trap-note" id="st2-tradeoff-note">
+                            ⚖️ <strong>共通テスト鉄板トレードオフ：</strong> 量子化ビット数 <code>Q</code> を増やすほど<strong>量子化誤差は小さくなる</strong>が、そのぶん<strong>データ量が増加する</strong>ニャ！
+                        </div>
+
+                        <div class="audio-compare-box">
+                            <div class="audio-compare-head">🔊 耳で体感！本物のPCMビットクラッシュ試聴</div>
+                            <div class="audio-btn-row">
+                                <button type="button" class="btn-listen orig" onclick="playSoundSample('original')">✨ 元の滑らかな音を聴く</button>
+                                <button type="button" class="btn-listen crush" id="btn-listen-crush" onclick="playSoundSample('quantized')">🤖 今の 3 bit 劣化音を聴く！</button>
+                            </div>
+                            <div id="st2-audio-status" class="audio-status-txt">ボタンを押すと Web Audio API でリアルタイム合成再生するニャ！</div>
+                        </div>
+
+                        <!-- ⑨ 推しメロディ3音パッド＆マイク声 リアルタイムPCM劣化実験室 -->
+                        <div class="voice-lab-box">
+                            <div class="voice-lab-head">
+                                <span>🎹 推しメロディ＆🎤 自分の声ガビガビ劣化ラボ</span>
+                                <span class="voice-privacy-tag">🔒 端末内完結・送信ゼロ</span>
+                            </div>
+                            <div class="voice-melody-row" id="voice-preset-row">
+                                <button type="button" class="mini-btn cyan" onclick="playMelodyDegraded('happy')">🎵 キラキラ3音</button>
+                                <button type="button" class="mini-btn" onclick="playMelodyDegraded('nyan')">🐱 ネコ鳴き声</button>
+                                <button type="button" class="mini-btn" onclick="playMelodyDegraded('retro')">👾 8bitファンファーレ</button>
+                                <button type="button" class="mini-btn gold" id="btn-mic-rec" onclick="recordAndDegradeVoice()">🎤 2秒マイク録音</button>
+                                <button type="button" class="mini-btn" id="btn-mic-play" onclick="playRecordedVoiceDegraded()" disabled>🤖 録音声を劣化再生</button>
+                            </div>
+                            <div class="voice-sr-row">
+                                <span>標本化劣化レート：</span>
+                                <button type="button" class="voice-sr-pill active" data-vsr="44100" onclick="setVoiceLabRate(44100)">44.1kHz(原音)</button>
+                                <button type="button" class="voice-sr-pill" data-vsr="8000" onclick="setVoiceLabRate(8000)">8kHz(電話)</button>
+                                <button type="button" class="voice-sr-pill" data-vsr="2000" onclick="setVoiceLabRate(2000)">2kHz(極こもり)</button>
+                            </div>
+                            <div id="voice-lab-status" class="audio-status-txt">上のボタンで、選んだ量子化ビット数（今の3bit）× 標本化レートで音をリアルタイム劣化再生できるニャ！</div>
+                        </div>
+
+                        <button type="button" class="btn-next-stage" onclick="switchStage(3)">
+                            いよいよ0と1へ！符号化＆逆引きDJパズル（Stage 3） ▶
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- STAGE 3: 符号化＆2025共テ模試リスペクト逆引きリクエスト -->
+            <div id="stage-3" class="stage-card">
+                <div class="st-head">
+                    <span class="st-badge">STAGE 3 / 5：段階値を2進数（0と1）に置き換える</span>
+                    <h2>🔢 符号化（PCMビット列変換）＆ 客猫の逆引きリクエスト</h2>
+                    <div class="lego-mutter-box compact">
+                        <span class="lego-mutter-tag">🐱 2進数打ち込み担当猫</span>
+                        <p class="lego-mutter-text">「10Hz・3bitから5Hz・2bitに落とすと、取れる点数もビット桁数も一気に減って別物のビット列になるニャ…共テ模試の超頻出ポイントニャ…」</p>
+                    </div>
+                </div>
+
+                <div class="lab-split">
+                    <div class="canvas-panel">
+                        <div class="panel-bar">
+                            <span>🎵 標本点ごとの量子化値 ➔ 2進数符号化マップ（0.0〜0.8秒）</span>
+                            <span class="status-pill" id="st3-spec-pill">10 Hz × 3 bit</span>
+                        </div>
+                        <canvas id="canvas-st3" width="640" height="250" class="wave-canvas"></canvas>
+
+                        <div class="bitstream-box">
+                            <div class="bitstream-head">
+                                <span>📡 生成されたPCM符号化ビット列（時刻 0.0秒 から順番に連結）</span>
+                                <strong id="st3-total-bits" class="mono text-lime">先頭 4点 = 12 bit</strong>
+                            </div>
+                            <div id="st3-bit-chips" class="bit-chips-row"></div>
+                            <div class="bit-raw-line">
+                                連結ビット列：<code id="st3-bit-raw" class="mono">010011010100...</code>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="ctrl-panel">
+                        <!-- Stage 3 チャレンジ切替（逆引きDJ / グラフ読取➔12bit符号化 / ビット列➔波形復元） -->
+                        <div class="sub-mode-tabs" id="st3-mode-tabs">
+                            <button type="button" class="sub-tab active" data-st3mode="order" onclick="setSt3Mode('order')">🎯 逆引きDJ</button>
+                            <button type="button" class="sub-tab" data-st3mode="read12" onclick="setSt3Mode('read12')">📈 グラフ➔12bit特訓</button>
+                            <button type="button" class="sub-tab" data-st3mode="decode" onclick="setSt3Mode('decode')">🧩 12bit➔波形復元</button>
+                        </div>
+
+                        <div id="st3-pane-order">
+                            <div class="ctrl-group">
+                                <label class="ctrl-label">🎛️ 標本化周波数（横軸）</label>
+                                <div class="pill-btn-row" id="st3-freq-btns">
+                                    <button type="button" class="opt-pill" data-freq="5" onclick="setSt3Config(5, null)">5 Hz (周期 0.2s)</button>
+                                    <button type="button" class="opt-pill active" data-freq="10" onclick="setSt3Config(10, null)">10 Hz (周期 0.1s)</button>
+                                </div>
+                            </div>
+                            <div class="ctrl-group">
+                                <label class="ctrl-label">🎚️ 量子化ビット数（縦軸）</label>
+                                <div class="pill-btn-row" id="st3-bit-btns">
+                                    <button type="button" class="opt-pill" data-bit="2" onclick="setSt3Config(null, 2)">2 bit (0〜3)</button>
+                                    <button type="button" class="opt-pill active" data-bit="3" onclick="setSt3Config(null, 3)">3 bit (0〜7)</button>
+                                    <button type="button" class="opt-pill" data-bit="4" onclick="setSt3Config(null, 4)">4 bit (0〜15)</button>
+                                </div>
+                            </div>
+
+                            <!-- LEGOコンポーネント：逆引きオーダーパズル -->
+                            <div id="st3-reverse-order"></div>
+                        </div>
+
+                        <!-- 定期テスト直結：方眼グラフ読取 ➔ 先頭12ビット符号化特訓（f=10Hz vs f=5Hz） -->
+                        <div id="st3-pane-read12" style="display:none;">
+                            <div class="read12-card">
+                                <div class="decode-head">
+                                    <span>📈 方眼グラフ ➔ 先頭12ビット符号化特訓</span>
+                                    <span id="read12-progress" class="mono text-lime">問題 1 / 4</span>
+                                </div>
+                                <div class="read12-spec-row">
+                                    <span id="read12-freq-pill" class="status-pill">f = 10 Hz（0.1秒ごと）</span>
+                                    <span class="status-pill">Q = 3 bit（0〜7）</span>
+                                    <button type="button" class="mini-btn" id="btn-read12-hint" onclick="toggleRead12Hint()">💡 読取ガイド表示</button>
+                                </div>
+                                <div class="decode-prompt" id="read12-prompt">
+                                    時刻 0.0 秒から順に 4つの標本点（0.0, 0.1, 0.2, 0.3秒）を最も近い整数（0〜7）で読み取り、3bit×4＝先頭12ビットを完成させるニャ！
+                                </div>
+                                <canvas id="canvas-st3-read" width="540" height="230" class="wave-canvas read12-canvas"></canvas>
+                                <div id="read12-pickers" class="read12-pickers-grid"></div>
+                                <div class="read12-preview-bar mono">
+                                    <span>連結した先頭12ビット：</span>
+                                    <strong id="read12-preview-bits" class="text-lime">000000000000</strong>
+                                </div>
+                                <div class="decode-actions">
+                                    <button type="button" class="btn-listen crush" onclick="checkRead12Puzzle()">🛎️ 先頭12ビットを判定！</button>
+                                    <button type="button" class="mini-btn cyan" onclick="nextRead12Puzzle()">⏭ 次の問題（10Hz⇔5Hz切替）</button>
+                                </div>
+                                <div id="read12-feedback" class="lego-order-msg"></div>
+                            </div>
+                        </div>
+
+                        <!-- 案①：ビット列➔元の波形を復元せよ！（2025共テ模試 問4オ対策） -->
+                        <div id="st3-pane-decode" style="display:none;">
+                            <div class="decode-card">
+                                <div class="decode-head">
+                                    <span>🧩 ビット列から元の波を復元せよ！</span>
+                                    <span id="decode-progress" class="mono text-lime">問題 1 / 3</span>
+                                </div>
+                                <div class="decode-prompt" id="decode-prompt">
+                                    先頭12ビット（3bit × 4点）を10進数へ直し、4本の高さを合わせるニャ！
+                                </div>
+                                <div class="decode-bits-banner mono" id="decode-bits-banner">010 110 011 101</div>
+                                <div class="decode-bars-grid" id="decode-bars-grid"></div>
+                                <div class="decode-actions">
+                                    <button type="button" class="btn-listen crush" onclick="checkDecodePuzzle()">🛎️ 復元した波を再生＆判定！</button>
+                                </div>
+                                <div id="decode-feedback" class="lego-order-msg"></div>
+                            </div>
+                        </div>
+
+                        <button type="button" class="btn-next-stage" onclick="switchStage(4)">
+                            共通テスト最凶の罠！標本化定理ラボへ（Stage 4） ▶
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- STAGE 4: 標本化定理（シャノン＝ナイキスト）＆エイリアシング -->
+            <div id="stage-4" class="stage-card">
+                <div class="st-head">
+                    <span class="st-badge">STAGE 4 / 5：共テ模試「問5」の悪魔の引っかけを撃破！</span>
+                    <h2>⚡ 標本化定理（2倍の壁）＆ エイリアシング偽波形実験</h2>
+                    <div class="lego-mutter-box compact">
+                        <span class="lego-mutter-tag">🐱 定理パトロール猫</span>
+                        <p class="lego-mutter-text">「元の波の2倍より大きくするのは【標本化周波数】ニャ！【量子化ビット数】とすり替える引っかけ問題に絶対ダマされるなニャ！」</p>
+                    </div>
+                </div>
+
+                <div class="lab-split">
+                    <div class="canvas-panel">
+                        <div class="panel-bar">
+                            <span>🌊 元の音源波（点線）vs 復元された波（実線）</span>
+                            <span class="status-pill" id="st4-status-pill">✅ 完全復元OK！</span>
+                        </div>
+                        <canvas id="canvas-st4" width="640" height="270" class="wave-canvas"></canvas>
+                        <div class="legend-row">
+                            <span><i class="dot pink"></i>元のアナログ音源</span>
+                            <span><i class="dot lime"></i>標本点</span>
+                            <span><i class="dot cyan"></i>復元された波（2倍未満で赤く偽波形化！）</span>
+                        </div>
+                    </div>
+
+                    <div class="ctrl-panel">
+                        <div class="ctrl-group">
+                            <label class="ctrl-label">🎸 元の音源の周波数を選択</label>
+                            <div class="pill-btn-row" id="st4-src-btns">
+                                <button type="button" class="opt-pill active" data-src="4" onclick="setSt4Source(4)">4 Hz の波（基準）</button>
+                                <button type="button" class="opt-pill" data-src="6" onclick="setSt4Source(6)">6 Hz の速い波</button>
+                                <button type="button" class="opt-pill" data-src="50" onclick="setSt4Source(50)">50 Hz（教科書例題7）</button>
+                            </div>
+                        </div>
+
+                        <div class="ctrl-group">
+                            <label class="ctrl-label">
+                                🎛️ 標本化周波数：<strong id="st4-fs-val" class="mono text-lime">12 Hz</strong>
+                                （必要条件：<strong id="st4-need-val" class="mono text-pink">8 Hz より大</strong>）
+                            </label>
+                            <input type="range" id="st4-fs-slider" min="3" max="20" step="1" value="12" class="dj-slider" oninput="setSt4Fs(this.value)">
+                            <div class="slider-hints">
+                                <span>粗い（偽波形ゾーン）</span>
+                                <span>▲ 2倍の境界線</span>
+                                <span>細かい（完全復元）</span>
+                            </div>
+                        </div>
+
+                        <div id="st4-verdict-banner" class="verdict-card ok">
+                            ✅ <strong>標本化定理クリア！</strong><br>
+                            標本化周波数 12 Hz ＞ 音源の2倍（8 Hz）なので、元の波を正しく復元できるニャ！
+                        </div>
+
+                        <!-- 案④（前半）：なぜ音楽CDは 44.1kHz なのか？人間の可聴域チェッカー -->
+                        <div class="hearing-box">
+                            <div class="hearing-head">👂 なぜ音楽CDは 44.1 kHz？（人間の可聴域：20 Hz 〜 20 kHz）</div>
+                            <p class="hearing-desc">
+                                人間の耳の上限 <strong>20 kHz</strong> の2倍（40 kHz）より大きくするため、余裕を見て <strong>44.1 kHz</strong> に決まったニャ！
+                            </p>
+                            <div class="hearing-btns">
+                                <button type="button" class="mini-btn" onclick="playPureTone(440)">🎵 440Hz (ラ)</button>
+                                <button type="button" class="mini-btn" onclick="playPureTone(2000)">🔔 2kHz (高音)</button>
+                                <button type="button" class="mini-btn" onclick="playPureTone(10000)">🦟 10kHz</button>
+                                <button type="button" class="mini-btn cyan" onclick="playPureTone(16000)">⚡ 16kHz (若者音)</button>
+                            </div>
+                            <div id="st4-tone-status" class="audio-status-txt">※安全小音量で0.5秒だけ鳴らすニャ（20kHz超は人間には聞こえないニャ！）</div>
+                        </div>
+
+                        <button type="button" class="btn-next-stage" onclick="switchStage(5)">
+                            最終ステージ！音声データ量＆MP3ラボへ（Stage 5） ▶
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- STAGE 5: 音声データ量計算シミュレータ -->
+            <div id="stage-5" class="stage-card">
+                <div class="st-head">
+                    <span class="st-badge">STAGE 5 / 5：共通テスト鉄板の計算公式を完全体得</span>
+                    <h2>💿 音声データ量計算スタジオ（電話 vs 音楽CD vs ハイレゾ）</h2>
+                    <div class="lego-mutter-box compact">
+                        <span class="lego-mutter-tag">🐱 経理担当・虚無猫</span>
+                        <p class="lego-mutter-text">「ステレオの『×2』と、ビットをバイトにする『÷8』を忘れる受験生が毎年続出するニャ…ここで一生忘れないように刻むニャ…」</p>
+                    </div>
+                </div>
+
+                <!-- Stage 5 モード切替（見積り＆MP3非可逆圧縮 vs 案⑤途中式ブロック組立検定） -->
+                <div class="sub-mode-tabs" id="st5-mode-tabs">
+                    <button type="button" class="sub-tab active" data-st5mode="calc" onclick="setSt5Mode('calc')">💿 見積り＆MP3非可逆圧縮ラボ</button>
+                    <button type="button" class="sub-tab" data-st5mode="drill" onclick="setSt5Mode('drill')">⚡ 途中式ブロック組立検定（全3問）</button>
+                </div>
+
+                <div id="st5-pane-calc">
+                    <div class="preset-bar">
+                        <span class="preset-label">⚡ 有名規格プリセット：</span>
+                        <button type="button" class="preset-btn" onclick="applySt5Preset(8000, 8, 1, 60)">📞 電話音質 (8kHz / 8bit / モノラル / 1分)</button>
+                        <button type="button" class="preset-btn active" onclick="applySt5Preset(44100, 16, 2, 180)">💿 音楽CD (44.1kHz / 16bit / ステレオ / 3分)</button>
+                        <button type="button" class="preset-btn" onclick="applySt5Preset(96000, 24, 2, 180)">✨ ハイレゾ (96kHz / 24bit / ステレオ / 3分)</button>
+                    </div>
+
+                    <div class="calc-grid">
+                        <div class="calc-controls-card">
+                            <div class="ctrl-group">
+                                <label class="ctrl-label">1. 標本化周波数 (Hz)</label>
+                                <div class="pill-btn-row" id="st5-freq-btns">
+                                    <button type="button" class="opt-pill" data-v="8000" onclick="setSt5Param('freq', 8000)">8 kHz (8,000)</button>
+                                    <button type="button" class="opt-pill active" data-v="44100" onclick="setSt5Param('freq', 44100)">44.1 kHz (CD)</button>
+                                    <button type="button" class="opt-pill" data-v="96000" onclick="setSt5Param('freq', 96000)">96 kHz (ハイレゾ)</button>
+                                </div>
+                            </div>
+                            <div class="ctrl-group">
+                                <label class="ctrl-label">2. 量子化ビット数 (bit)</label>
+                                <div class="pill-btn-row" id="st5-bit-btns">
+                                    <button type="button" class="opt-pill" data-v="8" onclick="setSt5Param('bits', 8)">8 bit</button>
+                                    <button type="button" class="opt-pill active" data-v="16" onclick="setSt5Param('bits', 16)">16 bit (CD)</button>
+                                    <button type="button" class="opt-pill" data-v="24" onclick="setSt5Param('bits', 24)">24 bit (ハイレゾ)</button>
+                                </div>
+                            </div>
+                            <div class="ctrl-group">
+                                <label class="ctrl-label">3. チャンネル数（⚠️ ステレオ×2忘れ注意！）</label>
+                                <div class="pill-btn-row" id="st5-ch-btns">
+                                    <button type="button" class="opt-pill" data-v="1" onclick="setSt5Param('ch', 1)">モノラル (1 ch)</button>
+                                    <button type="button" class="opt-pill active" data-v="2" onclick="setSt5Param('ch', 2)">ステレオ (2 ch: 左右×2)</button>
+                                </div>
+                            </div>
+                            <div class="ctrl-group">
+                                <label class="ctrl-label">4. 録音時間（秒）</label>
+                                <div class="pill-btn-row" id="st5-sec-btns">
+                                    <button type="button" class="opt-pill" data-v="1" onclick="setSt5Param('sec', 1)">1秒</button>
+                                    <button type="button" class="opt-pill" data-v="10" onclick="setSt5Param('sec', 10)">10秒</button>
+                                    <button type="button" class="opt-pill" data-v="60" onclick="setSt5Param('sec', 60)">60秒 (1分)</button>
+                                    <button type="button" class="opt-pill active" data-v="180" onclick="setSt5Param('sec', 180)">180秒 (3分)</button>
+                                </div>
+                            </div>
+                            <!-- 案④（後半）：WAV無圧縮 vs MP3非可逆圧縮カット切替 -->
+                            <div class="ctrl-group mp3-box">
+                                <label class="ctrl-label">5. 圧縮方式（教科書p.84：非可逆圧縮体験）</label>
+                                <div class="pill-btn-row" id="st5-codec-btns">
+                                    <button type="button" class="opt-pill active" data-codec="WAV" onclick="setSt5Codec('WAV')">💿 WAV（無圧縮PCM）</button>
+                                    <button type="button" class="opt-pill" data-codec="MP3" onclick="setSt5Codec('MP3')">✂️ MP3（非可逆圧縮 約1/10）</button>
+                                </div>
+                                <canvas id="canvas-mp3" width="460" height="76" class="wave-canvas mp3-canvas"></canvas>
+                                <div id="st5-mp3-note" class="audio-status-txt">WAV：すべての周波数成分を劣化ゼロでそのまま保存中！</div>
+                            </div>
+                        </div>
+
+                        <div class="calc-result-card">
+                            <div class="step-formula-box">
+                                <div class="sf-title">📐 ステップ①：総ビット数（bit）を求める</div>
+                                <div id="st5-formula-bit" class="sf-expr mono">44,100 × 16 × 2 × 180 = 254,016,000 bit</div>
+                            </div>
+                            <div class="step-formula-box highlight-byte">
+                                <div class="sf-title">⚠️ ステップ②：8で割ってバイト（B）へ変換！（1 Byte = 8 bit）</div>
+                                <div id="st5-formula-byte" class="sf-expr mono">254,016,000 ÷ 8 = 31,752,000 B</div>
+                            </div>
+                            <div id="st5-mp3-banner" class="trap-note" style="display:none;">
+                                ✂️ <strong>MP3非可逆圧縮 発動中！</strong> 人間に聞こえない超高周波を間引いて容量が約 <strong>1/10</strong> に激減！ただし削った音は二度と元に戻せない（<strong>非可逆</strong>）ニャ！
+                            </div>
+                            <div class="big-size-row">
+                                <div class="big-size-box">
+                                    <small id="st5-size-label">メガバイト換算（10進: ÷1000²）</small>
+                                    <strong id="st5-res-mb" class="mono text-lime">31.75 MB</strong>
+                                </div>
+                                <div class="big-size-box">
+                                    <small>700MB音楽CDに入る曲数目安</small>
+                                    <strong id="st5-res-cd" class="mono text-pink">約 22 曲</strong>
+                                </div>
+                            </div>
+                            <div class="bitrate-chip" id="st5-bitrate-chip">
+                                1秒あたりのデータ量（ビットレート）：<strong>1,411.2 kbps</strong>（無圧縮PCM）
+                            </div>
+                            <button type="button" class="btn-start-dj full-w" onclick="showClearScreen()">
+                                🏆 全5ステージ制覇！プラチナディスク認定証を受け取る ▶
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 案⑤：ケアレスミス撲滅！音声データ量・途中式ブロック組立検定 -->
+                <div id="st5-pane-drill" style="display:none;">
+                    <div class="drill-panel">
+                        <div class="decode-head">
+                            <span>⚡ ケアレスミス撲滅！途中式ブロック組立検定</span>
+                            <span id="drill-progress" class="mono text-lime">検定 1 / 3</span>
+                        </div>
+                        <div class="drill-order-box" id="drill-order-box">
+                            🐱 <strong>経理猫の依頼：</strong>「標本化周波数 <strong>10 kHz</strong>、量子化ビット数 <strong>8 bit</strong>、<strong>モノラル</strong>、<strong>10秒間</strong>の無圧縮音声のデータ量（<strong>バイト数</strong>）を求める式を組み立てろニャ！」
+                        </div>
+                        <div class="formula-slots-row" id="drill-slots-row"></div>
+                        <div class="drill-feedback" id="drill-feedback">各スロットのチップをクリックして式を完成させ、下の「採点する」を押すニャ！</div>
+                        <div class="drill-actions">
+                            <button type="button" class="btn-start-dj" onclick="checkFormulaDrill()">🛎️ この途中式で採点するニャ！</button>
+                            <button type="button" class="btn-dj-tool" onclick="showClearScreen()">🏆 プラチナディスク認定証へ ▶</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==============================================
+             画面3: リザルト（クリア）画面
+             ============================================== -->
+        <section id="screen-clear" class="screen">
+            <div class="clear-panel">
+                <div class="clear-top-pill">🏆 DJ LEVEL AAA // PLATINUM PCM MASTER</div>
+                <div class="clear-img-wrap">
+                    <img src="./dj_clear.jpg" alt="プラチナディスクを虚無顔で掲げるDJ猫" class="clear-img">
+                </div>
+                <h2 class="clear-heading">音のデジタル化（PCM方式）完全制覇！</h2>
+                <div class="clear-dj-stats">
+                    <span>DJ SCORE: <strong id="clear-dj-score">000000</strong></span>
+                    <span>MAX COMBO: <strong id="clear-dj-combo">00 HITS</strong></span>
+                    <span>RANK: <strong class="val-gold">AAA</strong></span>
+                </div>
+                <div class="lego-mutter-box clear-mutter">
+                    <span class="lego-mutter-tag">💿 プラチナPCMマスター猫の本音</span>
+                    <p class="lego-mutter-text">「44.1kHz × 16bit × 2ch も標本化定理も全部マスターしたニャ…プラチナディスクより耳栓してコタツで14時間爆睡したいニャ…」</p>
+                </div>
+
+                <div class="clear-badges-row">
+                    <span class="badge-chip">✂️ 標本化（横軸）</span>
+                    <span class="badge-chip">🪜 量子化（縦軸）</span>
+                    <span class="badge-chip">🔢 PCM符号化</span>
+                    <span class="badge-chip">⚡ 標本化定理(2倍)</span>
+                    <span class="badge-chip">💿 CD容量計算</span>
+                </div>
+
+                <!-- ⑥ デジタル認定免許証＋③ スマホ用カンペ画像(9:16) -->
+                <div id="license-slot"></div>
+
+                <!-- ② つまずき病名カルテ診断まとめ -->
+                <div id="karte-slot"></div>
+
+                <!-- ⑪ スタンプラリー自動刻印通知 -->
+                <div id="stamp-sync-chip" class="stamp-sync-chip"></div>
+
+                <!-- LEGOコンポーネント：Google Classroom 提出用あいことば（⑦ 上位バッジ対応） -->
+                <div id="passcode-slot"></div>
+
+                <div class="clear-actions">
+                    <button type="button" class="btn-dj-tool btn-mock-top" onclick="openMockTestModal()">📝 共通テスト演習(全3パターン)</button>
+                    <button type="button" class="btn-dj-tool btn-redpen-quick" onclick="openRedPenModal()">🖍️ 赤ペン添削(ツッコミ)</button>
+                    <button type="button" class="btn-dj-tool btn-speed-quick" onclick="openSpeedModal()">⚡ 60秒スピード検定</button>
+                    <button type="button" class="btn-dj-tool" onclick="openWardrobeModal()">👗 着せ替え＆隠し実績</button>
+                    <button type="button" class="btn-dj-tool" onclick="restartBooth()">🔁 タイトルへ戻る</button>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- 案③：ビフォー・アフター波形データ探偵モーダル（2025共テ模試 問4キ攻略） -->
+    <div id="modal-detective" class="lego-modal-backdrop" onclick="closeDetectiveModal(event)">
+        <div class="lego-modal-window lego-modal-wide detective-window" role="dialog" aria-modal="true" onclick="event.stopPropagation()">
+            <div class="lego-modal-header">
+                <h3>🕵️ 波形データ探偵：劣化で消えた真実を暴け！（全3事件）</h3>
+                <button type="button" class="lego-modal-close" onclick="closeDetectiveModal()">✖</button>
+            </div>
+            <div class="lego-modal-tabs" id="detective-case-tabs">
+                <button type="button" class="lego-tab-btn active" onclick="loadDetectiveCase(0)">事件1：消えた0.1秒（2025共テ模試）</button>
+                <button type="button" class="lego-tab-btn" onclick="loadDetectiveCase(1)">事件2：潰れた強弱（1bit劣化）</button>
+                <button type="button" class="lego-tab-btn" onclick="loadDetectiveCase(2)">事件3：データ量と精度の罠</button>
+            </div>
+            <div class="lego-modal-body">
+                <div class="detective-brief" id="detective-brief"></div>
+                <div class="detective-compare-grid">
+                    <div class="det-canvas-box">
+                        <div class="det-canvas-label" id="det-label-before">🟢 変更前（高精細）</div>
+                        <canvas id="canvas-det-before" width="320" height="150" class="wave-canvas"></canvas>
+                    </div>
+                    <div class="det-canvas-box">
+                        <div class="det-canvas-label warn" id="det-label-after">🔴 変更後（劣化データ）</div>
+                        <canvas id="canvas-det-after" width="320" height="150" class="wave-canvas"></canvas>
+                    </div>
+                </div>
+                <div class="detective-q" id="detective-q"></div>
+                <div class="lego-exam-opts" id="detective-opts"></div>
+                <div class="lego-exam-exp" id="detective-exp" style="display:none;"></div>
+            </div>
+            <div class="lego-modal-footer">
+                <button type="button" class="lego-tab-btn" onclick="closeDetectiveModal()">捜査を終了する</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 定期テスト型：空欄ア〜ケ完全攻略モーダル（全画面・見開き2カラム試験用紙UI） -->
+    <div id="modal-mocktest" class="lego-modal-backdrop" onclick="closeMockTestModal(event)">
+        <div class="lego-modal-window lego-modal-wide mocktest-window" role="dialog" aria-modal="true" onclick="event.stopPropagation()">
+            <div class="lego-modal-header">
+                <h3>📝 共通テスト実戦演習：音のデジタル化 空欄［ア］〜［ケ］完全攻略</h3>
+                <button type="button" class="lego-modal-close" onclick="closeMockTestModal()">✖</button>
+            </div>
+            <div class="mock-topbar-fixed">
+                <!-- 類題パターン切替バー（3つの完全オリジナル類似問題） -->
+                <div class="mock-set-bar" id="mock-set-bar" role="tablist" aria-label="類似問題パターン選択"></div>
+
+                <!-- 進捗＆明確なアクションバー -->
+                <div class="mock-score-strip" id="mock-score-strip">
+                    <span>🎯 進捗：<strong id="mock-progress-txt" class="mono text-cyan">0 / 9 空欄解答</strong></span>
+                    <div class="mock-strip-btns">
+                        <button type="button" class="mini-btn gold" id="btn-mock-rescue" onclick="toggleMockRescueGuide()">🧭 解き方ガイド＆2進数早見表</button>
+                        <button type="button" class="mini-btn cyan" onclick="resetMockTest()" title="今の類題の解答をリセットし、選択肢の並び順だけをシャッフルします">🔀 選択肢の順番をシャッフルして解き直す</button>
+                    </div>
+                </div>
+            </div>
+            <div class="lego-modal-body mocktest-split-body" id="mocktest-body">
+                <!-- 左ペイン：ガイド＆問題本文＆方眼グラフ（PCでは固定表示で常に参照可能！） -->
+                <div class="mock-pane-left" id="mock-pane-left">
+                    <!-- 分からない生徒向け：解き方レスキューガイド＆10進⇔2進早見表（開閉式） -->
+                    <div id="mock-rescue-panel" class="mock-rescue-panel" style="display:none;"></div>
+
+                    <!-- 定期テスト本文＆オリジナル方眼グラフ（類題セットごとに動的生成） -->
+                    <div class="mock-passage-card">
+                        <div class="mock-passage-title" id="mock-passage-title">📖 次の文章を読み、空欄［ア］〜［ケ］に最も適当なものを右から選べ。</div>
+                        <div id="mock-passage-top"></div>
+
+                        <div class="mock-graph-box">
+                            <div class="mock-graph-head">
+                                <span id="mock-graph-caption">📈 図：デジタル化するアナログ信号</span>
+                                <span id="mock-guide-pill" class="status-pill warn">補助線：OFF（本番）</span>
+                            </div>
+                            <div class="mock-guide-modes" id="mock-guide-modes" role="group" aria-label="グラフ補助線モード">
+                                <button type="button" class="mock-mode-btn active" data-gmode="off" onclick="setMockGuideMode('off')">🙈 補助線OFF（本番）</button>
+                                <button type="button" class="mock-mode-btn" data-gmode="high" onclick="setMockGuideMode('high')" id="btn-gmode-high">🟢 ［エ］の読取点だけ</button>
+                                <button type="button" class="mock-mode-btn" data-gmode="low" onclick="setMockGuideMode('low')" id="btn-gmode-low">🔵 ［オ］の1個飛ばし点だけ</button>
+                                <button type="button" class="mock-mode-btn" data-gmode="both" onclick="setMockGuideMode('both')">✨ 2進数まで全部表示</button>
+                            </div>
+                            <canvas id="canvas-mock-wave" width="620" height="260" class="wave-canvas"></canvas>
+                            <div class="legend-row" id="mock-graph-legend"></div>
+                        </div>
+
+                        <div id="mock-passage-bottom"></div>
+                    </div>
+                </div>
+
+                <!-- 右ペイン：採点バナー＆空欄［ア］〜［ケ］解答カード一覧 -->
+                <div class="mock-pane-right" id="mock-pane-right">
+                    <div id="mock-result-banner" class="lego-exam-banner" style="display:none;"></div>
+                    <div id="mock-questions-list" class="mock-questions-list"></div>
+                </div>
+            </div>
+            <div class="lego-modal-footer">
+                <button type="button" class="lego-tab-btn" onclick="nextMockProblemSet()">🎲 次の類似問題へチェンジ</button>
+                <button type="button" class="lego-tab-btn" onclick="closeMockTestModal()">閉じる</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 🔥 特訓＆推し機能ハブモーダル（全機能へのワンクリック起動） -->
+    <div id="modal-hub" class="lego-modal-backdrop" onclick="closeModalById('modal-hub', event)">
+        <div class="lego-modal-window lego-modal-wide hub-window" role="dialog" aria-modal="true" onclick="event.stopPropagation()">
+            <div class="lego-modal-header">
+                <h3>🔥 PCM脱力DJブース：特訓＆推し機能メニュー</h3>
+                <button type="button" class="lego-modal-close" onclick="closeModalById('modal-hub')">✖</button>
+            </div>
+            <div class="lego-modal-body">
+                <div class="hub-grid">
+                    <button type="button" class="hub-card pink" onclick="closeModalById('modal-hub'); openRedPenModal();">
+                        <span class="hub-ico">🖍️</span>
+                        <strong>勘違い答案・赤ペン添削</strong>
+                        <small>虚無キャラのヤバい誤答にツッコミ論破！（全3問）</small>
+                    </button>
+                    <button type="button" class="hub-card gold" onclick="closeModalById('modal-hub'); openSpeedModal();">
+                        <span class="hub-ico">⚡</span>
+                        <strong>60秒スピード検定</strong>
+                        <small>毎回数値が変わる1問1答タイムアタック！</small>
+                    </button>
+                    <button type="button" class="hub-card cyan" onclick="closeModalById('modal-hub'); openWardrobeModal();">
+                        <span class="hub-ico">👗</span>
+                        <strong>着せ替え・昇格＆隠し実績</strong>
+                        <small>虚無猫カスタム・バイト肩書き・全6種の隠し称号</small>
+                    </button>
+                    <button type="button" class="hub-card lime" onclick="closeModalById('modal-hub'); openCramCardFromAny();">
+                        <span class="hub-ico">📱</span>
+                        <strong>テスト直前スマホ用カンペ</strong>
+                        <small>公式＋自分の弱点カルテを9:16壁紙PNGで保存！</small>
+                    </button>
+                    <button type="button" class="hub-card" onclick="closeModalById('modal-hub'); openDetectiveModal();">
+                        <span class="hub-ico">🕵️</span>
+                        <strong>波形データ探偵（全3事件）</strong>
+                        <small>2025共テ模試リスペクト・劣化で消えた真実を暴け</small>
+                    </button>
+                    <button type="button" class="hub-card" onclick="closeModalById('modal-hub'); examModal.open();">
+                        <span class="hub-ico">📝</span>
+                        <strong>共通テスト厳選4問（速攻）</strong>
+                        <small>標本化定理＆データ量計算の引っかけ厳選演習</small>
+                    </button>
+                </div>
+                <div id="hub-karte-preview" class="hub-karte-preview"></div>
+            </div>
+            <div class="lego-modal-footer">
+                <button type="button" class="lego-tab-btn" onclick="closeModalById('modal-hub')">閉じる</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ① 脱力キャラの『盛大な勘違い答案』赤ペン添削モーダル -->
+    <div id="modal-redpen" class="lego-modal-backdrop" onclick="closeModalById('modal-redpen', event)">
+        <div class="lego-modal-window lego-modal-wide redpen-window" role="dialog" aria-modal="true" onclick="event.stopPropagation()">
+            <div class="lego-modal-header">
+                <h3>🖍️ 脱力キャラの『盛大な勘違い答案』を赤ペン添削せよ！（全3問）</h3>
+                <button type="button" class="lego-modal-close" onclick="closeModalById('modal-redpen')">✖</button>
+            </div>
+            <div class="lego-modal-tabs" id="redpen-tabs"></div>
+            <div class="lego-modal-body" id="redpen-body"></div>
+            <div class="lego-modal-footer">
+                <button type="button" class="lego-tab-btn" onclick="closeModalById('modal-redpen')">閉じる</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ⑤ 60秒スピード検定（ノーヒント動的生成タイムアタック）モーダル -->
+    <div id="modal-speed" class="lego-modal-backdrop" onclick="closeModalById('modal-speed', event)">
+        <div class="lego-modal-window lego-modal-wide speed-window" role="dialog" aria-modal="true" onclick="event.stopPropagation()">
+            <div class="lego-modal-header">
+                <h3>⚡ 60秒スピード検定（ノーヒント1問1答・無限シャッフル）</h3>
+                <button type="button" class="lego-modal-close" onclick="closeSpeedModal()">✖</button>
+            </div>
+            <div class="lego-modal-body" id="speed-body"></div>
+            <div class="lego-modal-footer">
+                <button type="button" class="lego-tab-btn" onclick="closeSpeedModal()">閉じる</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ⑧ DJネコビッツ着せ替え＆バイト昇格＆隠し実績モーダル -->
+    <div id="modal-wardrobe" class="lego-modal-backdrop" onclick="closeModalById('modal-wardrobe', event)">
+        <div class="lego-modal-window lego-modal-wide wardrobe-window" role="dialog" aria-modal="true" onclick="event.stopPropagation()">
+            <div class="lego-modal-header">
+                <h3>👗 DJネコビッツ着せ替え・バイト昇格＆隠し実績（全6種）</h3>
+                <button type="button" class="lego-modal-close" onclick="closeModalById('modal-wardrobe')">✖</button>
+            </div>
+            <div class="lego-modal-body" id="wardrobe-body"></div>
+            <div class="lego-modal-footer">
+                <button type="button" class="lego-tab-btn" onclick="closeModalById('modal-wardrobe')">閉じる</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ⑩ 先生用『教室プロジェクター投影モード（みんなで1問ライブバトル）』 -->
+    <div id="modal-projector" class="lego-modal-backdrop" onclick="closeModalById('modal-projector', event)">
+        <div class="lego-modal-window lego-modal-wide projector-window" role="dialog" aria-modal="true" onclick="event.stopPropagation()">
+            <div class="lego-modal-header">
+                <h3>📺 教室プロジェクター投影モード：みんなで1問ライブバトル（全5問）</h3>
+                <button type="button" class="lego-modal-close" onclick="closeModalById('modal-projector')">✖</button>
+            </div>
+            <div class="lego-modal-body" id="projector-body"></div>
+            <div class="lego-modal-footer">
+                <button type="button" class="lego-tab-btn" onclick="closeModalById('modal-projector')">投影モード終了</button>
+            </div>
+        </div>
+    </div>
+
+    <footer class="dj-footer">
+        <span>高校「情報I」第3章 体験ラボ ／ BGM: 魔王魂 ／ Web Audio API リアルタイムPCM合成エンジン搭載</span>
+    </footer>
+
+    <script src="./lego-audio.js?v=pcm_3.2"></script>
+    <script src="./lego-ui.js?v=pcm_3.2"></script>
+    <script src="./main.js?v=pcm_3.2"></script>
+</body>
+</html>
